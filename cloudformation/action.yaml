@@ -1,0 +1,55 @@
+name: "Guardian CloudFormation: Deploy"
+description: "Deploy a CloudFormation stack using AWS CloudFormation."
+inputs:
+  templateFile:
+    description: "The path to the CloudFormation template file."
+    required: true
+  stackName:
+    description: "The name of the CloudFormation stack."
+    required: true
+  roleArn:
+    description: "The ARN of the role to assume to deploy the stack."
+    required: true
+  awsRegion:
+    description: "The AWS region to deploy the stack in. Defaults to 'eu-west-1'."
+    required: false
+    default: "eu-west-1"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        TEMPLATE_FILE: ${{ inputs.templateFile }}
+        STACK_NAME: ${{ inputs.stackName }}
+        ROLE_ARN: ${{ inputs.roleArn }}
+        AWS_REGION: ${{ inputs.awsRegion }}
+      run: |
+        if [[ -z "$TEMPLATE_FILE" ]]; then
+          echo "templateFile is required and must not be empty."
+          exit 1
+        fi
+        if [[ -z "$STACK_NAME" ]]; then
+          echo "stackName is required and must not be empty."
+          exit 1
+        fi
+        if [[ -z "$ROLE_ARN" ]]; then
+          echo "roleArn is required and must not be empty."
+          exit 1
+        fi
+
+    - name: Configure AWS credentials
+      id: configure-aws-credentials
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ inputs.roleArn }}
+        aws-region: eu-west-1
+
+    - name: Deploy CloudFormation stack
+      id: deploy-cloudformation
+      uses: aws-actions/aws-cloudformation-github-deploy@v2.4.0
+      with:
+        name: ${{ inputs.stackName }}
+        template: ${{ inputs.templateFile }}
+        capabilities: CAPABILITY_NAMED_IAM
