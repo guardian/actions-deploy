@@ -14,6 +14,10 @@ inputs:
     description: "The AWS region to deploy the stack in. Defaults to 'eu-west-1'."
     required: false
     default: "eu-west-1"
+  commentingEnabled:
+    description: "Whether to add or update a pull request comment after deployment."
+    required: false
+    default: "true"
 
 runs:
   using: "composite"
@@ -38,13 +42,17 @@ runs:
           echo "roleArn is required and must not be empty."
           exit 1
         fi
+        if [[ -z "$AWS_REGION" ]]; then
+          echo "awsRegion is required and must not be empty."
+          exit 1
+        fi
 
     - name: Configure AWS credentials
       id: configure-aws-credentials
       uses: aws-actions/configure-aws-credentials@v6
       with:
         role-to-assume: ${{ inputs.roleArn }}
-        aws-region: eu-west-1
+        aws-region: ${{ inputs.awsRegion }}
 
     - name: Deploy CloudFormation stack
       id: deploy-cloudformation
@@ -53,3 +61,20 @@ runs:
         name: ${{ inputs.stackName }}
         template: ${{ inputs.templateFile }}
         capabilities: CAPABILITY_NAMED_IAM
+
+    - name: Comment on PR
+      if: ${{ inputs.commentingEnabled == 'true' }}
+      uses: actions/github-script@v9
+      continue-on-error: true
+      env:
+        STACK_NAME: ${{ inputs.stackName }}
+        STACK_ID: ${{ steps.deploy-cloudformation.outputs.stack-id }}
+        AWS_REGION: ${{ inputs.awsRegion }}
+        ROLE_ARN: ${{ inputs.roleArn }}
+        COMMIT_SHA: ${{ github.sha }}
+      with:
+        retries: 2
+        script: |
+          const path = require('node:path');
+          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'pr-comment.ts');
+          return await require(codePath).main({ core, context, github });
