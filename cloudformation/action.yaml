@@ -61,6 +61,7 @@ runs:
         name: ${{ inputs.stackName }}
         template: ${{ inputs.templateFile }}
         capabilities: CAPABILITY_NAMED_IAM
+        parameter-overrides: RiffRaffDeploymentId=github-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Comment on PR
       if: ${{ inputs.enableCommenting == 'true' }}
