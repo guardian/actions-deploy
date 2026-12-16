@@ -14,7 +14,7 @@ inputs:
     description: "The AWS region to deploy the stack in. Defaults to 'eu-west-1'."
     required: false
     default: "eu-west-1"
-  commentingEnabled:
+  enableCommenting:
     description: "Whether to add or update a pull request comment after deployment."
     required: false
     default: "true"
@@ -63,7 +63,7 @@ runs:
         capabilities: CAPABILITY_NAMED_IAM
 
     - name: Comment on PR
-      if: ${{ inputs.commentingEnabled == 'true' }}
+      if: ${{ inputs.enableCommenting == 'true' }}
       uses: actions/github-script@v9
       continue-on-error: true
       env:
