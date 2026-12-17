@@ -57,18 +57,35 @@ export async function main({ core, context, github }: Payload): Promise<void> {
   const repoUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`
   const commitLink = `${repoUrl}/commit/${encodeURIComponent(commitSha)}`
   const runLink = `${repoUrl}/actions/runs/${context.runId}`
+  const statusJson = process.env.STACK_STATUS
+  let statusLines: string[]
+  if (statusJson) {
+    const stackStatus: { Status: string; LastUpdated: string | null } = JSON.parse(statusJson)
+    statusLines = [
+      `- **Status:** \`${stackStatus.Status}\``,
+      `- **Last updated:** ${stackStatus.LastUpdated ? `\`${stackStatus.LastUpdated}\`` : 'Not available (stack has not been updated)'}`,
+    ]
+  } else {
+    core.warning('CloudFormation stack status could not be retrieved for the PR comment.')
+    statusLines = ['- **Status:** Unavailable; check AWS for the current status.']
+  }
   const body = [
     '### CloudFormation deployment',
     '',
     `- **Stack:** \`${stackName}\``,
     `- **Region:** \`${region}\``,
+    ...statusLines,
     `- **Commit:** [\`${commitSha}\`](${commitLink})`,
     `- [View workflow run](${runLink})`,
     '',
-    'To check the stack status and details with the AWS CLI:',
+    'To check the stack status and last update time with the AWS CLI:',
     '',
     '```sh',
-    `aws cloudformation describe-stacks --stack-name ${shellQuote(stackName)} --region ${shellQuote(region)}`,
+    'aws cloudformation describe-stacks \\',
+    `  --stack-name ${shellQuote(stackName)} \\`,
+    `  --region ${shellQuote(region)} \\`,
+    "  --query 'Stacks[0].{Status:StackStatus,LastUpdated:LastUpdatedTime}' \\",
+    '  --output table',
     '```',
     '',
     "_Links open in the current tab by default; use your browser's open-in-new-tab shortcut to keep this page open._",
