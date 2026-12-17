@@ -16,6 +16,10 @@ function requiredEnv(name: string): string {
   return value
 }
 
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`
+}
+
 export async function main({ core, context, github }: Payload): Promise<void> {
   const stackName = requiredEnv('STACK_NAME')
   const region = requiredEnv('AWS_REGION')
@@ -50,14 +54,22 @@ export async function main({ core, context, github }: Payload): Promise<void> {
   const identity = createHash('sha256').update(`${region}/${accountId}/${stackName}`).digest('hex')
   const marker = `<!-- guardian/actions-deploy cloudformation ${identity} -->`
   const legacyMarker = `<!-- guardian/actions-deploy cloudformation ${region}/${accountId}/${stackName} -->`
-  const runLink = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+  const repoUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`
+  const commitLink = `${repoUrl}/commit/${encodeURIComponent(commitSha)}`
+  const runLink = `${repoUrl}/actions/runs/${context.runId}`
   const body = [
     '### CloudFormation deployment',
     '',
     `- **Stack:** \`${stackName}\``,
     `- **Region:** \`${region}\``,
-    `- **Commit:** \`${commitSha}\``,
+    `- **Commit:** [\`${commitSha}\`](${commitLink})`,
     `- [View workflow run](${runLink})`,
+    '',
+    'To check the stack status and details with the AWS CLI:',
+    '',
+    '```sh',
+    `aws cloudformation describe-stacks --stack-name ${shellQuote(stackName)} --region ${shellQuote(region)}`,
+    '```',
     '',
     "_Links open in the current tab by default; use your browser's open-in-new-tab shortcut to keep this page open._",
     '',
