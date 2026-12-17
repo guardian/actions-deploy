@@ -1,0 +1,10 @@
+name: "Guardian Actions Deploy"
+description: "Do not use this action directly. Read [the documentation](https://github.com/guardian/actions-deploy/blob/main/README.md) instead."
+runs:
+  using: "composite"
+  steps:
+    - name: error
+      shell: bash
+      run: |
+        echo "This action is not meant to be used directly. Please read the documentation at https://github.com/guardian/actions-deploy/blob/main/README.md" >&2
+        exit 1

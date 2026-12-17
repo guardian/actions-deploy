@@ -1,0 +1,131 @@
+name: "Guardian CloudFormation: Deploy"
+description: "Deploy a CloudFormation stack using AWS CloudFormation."
+inputs:
+  templateFile:
+    description: "The path to the CloudFormation template file."
+    required: true
+  tags:
+    description: "Required key-value tags used to find the stack, one per line in key:value format."
+    required: true
+  roleArn:
+    description: "The ARN of the role to assume to deploy the stack."
+    required: true
+  awsRegion:
+    description: "The AWS region to deploy the stack in. Defaults to 'eu-west-1'."
+    required: false
+    default: "eu-west-1"
+  enableCommenting:
+    description: "Whether to add or update a pull request comment after deployment."
+    required: false
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        TEMPLATE_FILE: ${{ inputs.templateFile }}
+        TAGS: ${{ inputs.tags }}
+        ROLE_ARN: ${{ inputs.roleArn }}
+        AWS_REGION: ${{ inputs.awsRegion }}
+      run: |
+        if [[ -z "$TEMPLATE_FILE" ]]; then
+          echo "templateFile is required and must not be empty."
+          exit 1
+        fi
+        if [[ -z "$ROLE_ARN" ]]; then
+          echo "roleArn is required and must not be empty."
+          exit 1
+        fi
+        node -e '
+          const lines = process.env.TAGS.split(/\r?\n/).filter((line) => line.trim() !== "");
+          if (lines.length === 0) {
+            console.error("At least one tag is required to find the stack.");
+            process.exit(1);
+          }
+          const invalidLine = lines.find((line) => {
+            const separator = line.indexOf(":");
+            return separator <= 0 ||
+              line.slice(0, separator).trim() === "" ||
+              line.slice(separator + 1).trim() === "";
+          });
+          if (invalidLine !== undefined) {
+            console.error(`Invalid tag "${invalidLine}". Each tag must be a non-empty key:value pair on its own line.`);
+            process.exit(1);
+          }
+        '
+
+    - name: Configure AWS credentials
+      id: configure-aws-credentials
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ inputs.roleArn }}
+        aws-region: ${{ inputs.awsRegion }}
+
+    - name: Lookup CloudFormation stack for tags
+      id: lookup-stack
+      shell: bash
+      env:
+        TAGS: ${{ inputs.tags }}
+      run: |
+        set -euo pipefail
+        MATCHES="$(aws cloudformation describe-stacks --output json | jq -c --arg tags "$TAGS" '
+          def trim: sub("^\\s+"; "") | sub("\\s+$"; "");
+          ($tags | split("\n") | map(select(test("\\S"))) |
+            map(capture("^(?<Key>[^:]+):(?<Value>.*)$") | {Key: (.Key | trim), Value: (.Value | trim)})) as $required |
+          [.Stacks[] | select(. as $stack |
+            all($required[]; . as $tag | any($stack.Tags[]?; .Key == $tag.Key and .Value == $tag.Value))) |
+            .StackName]
+        ')"
+        STACK_COUNT="$(jq 'length' <<< "$MATCHES")"
+        if [[ "$STACK_COUNT" -ne 1 ]]; then
+          echo "Expected exactly one CloudFormation stack matching all supplied tags, but found $STACK_COUNT." >&2
+          exit 1
+        fi
+        STACK_NAME="$(jq -r '.[0]' <<< "$MATCHES")"
+        echo "Found CloudFormation stack '$STACK_NAME'."
+        echo "stack-name=$STACK_NAME" >> "$GITHUB_OUTPUT"
+
+    - name: Deploy CloudFormation stack
+      id: deploy-cloudformation
+      uses: aws-actions/aws-cloudformation-github-deploy@v2.4.0
+      with:
+        name: ${{ steps.lookup-stack.outputs.stack-name }}
+        template: ${{ inputs.templateFile }}
+        capabilities: CAPABILITY_NAMED_IAM
+        parameter-overrides: RiffRaffDeploymentId=github-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Get CloudFormation stack status
+      id: stack-status
+      if: ${{ inputs.enableCommenting == 'true' }}
+      continue-on-error: true
+      shell: bash
+      env:
+        STACK_NAME: ${{ steps.lookup-stack.outputs.stack-name }}
+        AWS_REGION: ${{ inputs.awsRegion }}
+      run: |
+        set -euo pipefail
+        STATUS="$(aws cloudformation describe-stacks \
+          --stack-name "$STACK_NAME" \
+          --region "$AWS_REGION" \
+          --query 'Stacks[0].{Status:StackStatus,LastUpdated:LastUpdatedTime}' \
+          --output json | jq -ce 'select(type == "object" and (.Status | type == "string") and ((.LastUpdated | type) == "string" or .LastUpdated == null))')"
+        echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+
+    - name: Comment on PR
+      if: ${{ inputs.enableCommenting == 'true' }}
+      uses: actions/github-script@v9
+      continue-on-error: true
+      env:
+        STACK_NAME: ${{ steps.lookup-stack.outputs.stack-name }}
+        AWS_REGION: ${{ inputs.awsRegion }}
+        ROLE_ARN: ${{ inputs.roleArn }}
+        COMMIT_SHA: ${{ github.sha }}
+        STACK_STATUS: ${{ steps.stack-status.outputs.status }}
+      with:
+        retries: 2
+        script: |
+          const path = require('node:path');
+          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'pr-comment.ts');
+          return await require(codePath).main({ core, context, github });
