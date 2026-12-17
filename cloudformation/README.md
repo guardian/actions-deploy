@@ -13,11 +13,15 @@ steps:
   - uses: guardian/actions-deploy/cloudformation@<version>
     with:
       templateFile: path/to/template.yaml
-      stackName: my-stack
+      tags: |
+        Stage:production
+        app:my-app
       roleArn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
       awsRegion: eu-west-1
 ```
 
-After the deploy step succeeds, the action adds or updates a pull request comment with the stack name, region, commit, AWS console link and workflow run. Check AWS for the current stack status: the deploy step can succeed when there are no changes, or while an operation is still in progress after a timeout. For non-PR events, it looks up open pull requests associated with the commit; if none is found, or multiple are found without a matching branch, it skips the comment. The default `GITHUB_TOKEN` needs `pull-requests: write`; commenting failures do not fail the deployment. Set `commentingEnabled: 'false'` to disable comments.
+After the deploy step succeeds, the action adds or updates a pull request comment with the stack name, region, commit and workflow run. Use the stack name to find it in the AWS console and check its current status: the deploy step can succeed when there are no changes, or while an operation is still in progress after a timeout. For non-PR events, it looks up open pull requests associated with the commit; if none is found, or multiple are found without a matching branch, it skips the comment. The default `GITHUB_TOKEN` needs `pull-requests: write`; commenting failures do not fail the deployment. Set `enableCommenting: 'false'` to disable comments.
 
-The AWS console link requires the reader to sign in with access to the relevant account. If the deploy action does not return a stack ARN, the link opens the CloudFormation stacks page instead of the stack details.
+Before deployment, the action finds an existing CloudFormation stack with all the supplied tags and deploys to it. Tags are required, one `key:value` pair per line; whitespace around keys and values is ignored. The action fails if no stack or multiple stacks match. Tags are used for lookup, not applied to the stack.
+
+The deployment role needs `cloudformation:ListStacks` and `cloudformation:DescribeStacks` permissions to look up stacks across the account in the configured region.

@@ -1,5 +1,6 @@
 import type * as core from '@actions/core'
 import type * as github from '@actions/github'
+import { createHash } from 'node:crypto'
 
 type Payload = {
   core: typeof core
@@ -17,7 +18,6 @@ function requiredEnv(name: string): string {
 
 export async function main({ core, context, github }: Payload): Promise<void> {
   const stackName = requiredEnv('STACK_NAME')
-  const stackId = requiredEnv('STACK_ID')
   const region = requiredEnv('AWS_REGION')
   const roleArn = requiredEnv('ROLE_ARN')
   const commitSha = requiredEnv('COMMIT_SHA')
@@ -47,17 +47,9 @@ export async function main({ core, context, github }: Payload): Promise<void> {
   if (!accountId) {
     throw new Error('roleArn must contain an AWS account ID to identify the deployment')
   }
-  const marker = `<!-- guardian/actions-deploy cloudformation ${region}/${accountId}/${stackName} -->`
-  const partition = roleArn.split(':')[1]
-  const consoleDomain = partition === 'aws-cn'
-    ? 'console.amazonaws.cn'
-    : partition === 'aws-us-gov'
-      ? 'console.amazonaws-us-gov.com'
-      : 'console.aws.amazon.com'
-  const consoleBase = `https://${region}.${consoleDomain}/cloudformation/home?region=${encodeURIComponent(region)}`
-  const stackLink = stackId.startsWith('arn:')
-    ? `${consoleBase}#/stacks/stackinfo?stackId=${encodeURIComponent(stackId)}`
-    : `${consoleBase}#/stacks`
+  const identity = createHash('sha256').update(`${region}/${accountId}/${stackName}`).digest('hex')
+  const marker = `<!-- guardian/actions-deploy cloudformation ${identity} -->`
+  const legacyMarker = `<!-- guardian/actions-deploy cloudformation ${region}/${accountId}/${stackName} -->`
   const runLink = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
   const body = [
     '### CloudFormation deployment',
@@ -65,8 +57,9 @@ export async function main({ core, context, github }: Payload): Promise<void> {
     `- **Stack:** \`${stackName}\``,
     `- **Region:** \`${region}\``,
     `- **Commit:** \`${commitSha}\``,
-    `- [View ${stackId.startsWith('arn:') ? 'stack' : 'CloudFormation stacks'} in AWS](${stackLink})`,
     `- [View workflow run](${runLink})`,
+    '',
+    "_Links open in the current tab by default; use your browser's open-in-new-tab shortcut to keep this page open._",
     '',
     '_The deploy step succeeded. The stack may still be in progress or may have had no changes; check AWS for its current status._',
     marker,
@@ -78,7 +71,8 @@ export async function main({ core, context, github }: Payload): Promise<void> {
     per_page: 100,
   })
   const previousComment = comments.find(
-    (comment) => comment.user?.login === 'github-actions[bot]' && comment.body?.includes(marker),
+    (comment) => comment.user?.login === 'github-actions[bot]' &&
+      (comment.body?.includes(marker) || comment.body?.includes(legacyMarker)),
   )
 
   if (previousComment) {
