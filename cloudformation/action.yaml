@@ -97,14 +97,23 @@ runs:
 
     - name: Deploy CloudFormation stack
       id: deploy-cloudformation
+      if: ${{ inputs.parameterOverrides != '' }}
       uses: aws-actions/aws-cloudformation-github-deploy@v2.4.0
       with:
         name: ${{ steps.lookup-stack.outputs.stack-name }}
         template: ${{ inputs.templateFile }}
         capabilities: CAPABILITY_NAMED_IAM
         mode: ${{ inputs.mode }}
-        parameter-overrides: {{ inputs.parameterOverrides }}
-        # parameter-overrides: RiffRaffDeploymentId=github-${{ github.run_id }}-${{ github.run_attempt }}
+        parameter-overrides: ${{ inputs.parameterOverrides }}
+
+    - name: Deploy CloudFormation stack without parameter overrides
+      if: ${{ inputs.parameterOverrides == '' }}
+      uses: aws-actions/aws-cloudformation-github-deploy@v2.4.0
+      with:
+        name: ${{ steps.lookup-stack.outputs.stack-name }}
+        template: ${{ inputs.templateFile }}
+        capabilities: CAPABILITY_NAMED_IAM
+        mode: ${{ inputs.mode }}
 
     - name: Get CloudFormation stack status
       id: stack-status
