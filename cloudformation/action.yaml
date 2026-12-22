@@ -1,34 +1,42 @@
 name: "Guardian CloudFormation: Deploy"
-description: "Deploy a CloudFormation stack using AWS CloudFormation."
+description: 'Deploy a CloudFormation stack using AWS CloudFormation.'
 inputs:
+  # Required inputs
   templateFile:
-    description: "The path to the CloudFormation template file."
+    description: 'The path to the CloudFormation template file.'
     required: true
   tags:
-    description: "Required key-value tags used to find the stack, one per line in key:value format."
+    description: 'Required key-value tags used to find the stack, one per line in key:value format.'
     required: true
   roleArn:
-    description: "The ARN of the role to assume to deploy the stack."
+    description: 'The ARN of the role to assume to deploy the stack.'
     required: true
+    # Optional inputs with default preselected values
   awsRegion:
-    description: "The AWS region to deploy the stack in. Defaults to 'eu-west-1'."
+    description: 'The AWS region to deploy the stack in. Defaults to ''eu-west-1''.'
     required: false
-    default: "eu-west-1"
+    default: 'eu-west-1'
   enableCommenting:
-    description: "Whether to add or update a pull request comment after deployment."
+    description: 'Whether to add or update a pull request comment after deployment.'
     required: false
-    default: "true"
+    default: 'true'
   mode:
-    description: "The deployment mode for the CloudFormation stack."
+    description: 'Operation mode: ''create-and-execute'' (default), ''create-only'', ''execute-only'', or ''delete''. 
+    WARNING: ''delete'' permanently deletes the stack named by ''name'' and its resources. 
+    It does nothing if the stack does not exist, and fails if termination protection is enabled. 
+    Requires cloudformation:DeleteStack'
     required: false
-    default: "create-and-execute"
+    default: 'create-and-execute'
   parameterOverrides:
-    description: "Optional parameter overrides for the CloudFormation stack, in key=value format, one per line."
+    description: 'The parameters to override in the stack inputs. 
+    You can pass a comma-delimited list or a file URL. 
+    Comma-delimited list has each entry formatted as <ParameterName>=<ParameterValue> or <ParameterName>="<ParameterValue>,<ParameterValue>". 
+    A JSON file can be a local file with a "file://" prefix or remote URL. The file should look like: [ { "ParameterKey": "KeyPairName", "ParameterValue": "MyKey" }]'
     required: false
-    default: ""
+    default: ''
 
 runs:
-  using: "composite"
+  using: 'composite'
   steps:
     - name: Validate inputs
       shell: bash
@@ -95,6 +103,7 @@ runs:
         echo "Found CloudFormation stack '$STACK_NAME'."
         echo "stack-name=$STACK_NAME" >> "$GITHUB_OUTPUT"
 
+    # Deploy CloudFormation stack with parameter overrides
     - name: Deploy CloudFormation stack
       id: deploy-cloudformation
       if: ${{ inputs.parameterOverrides != '' }}
@@ -106,6 +115,7 @@ runs:
         mode: ${{ inputs.mode }}
         parameter-overrides: ${{ inputs.parameterOverrides }}
 
+    # Deploy CloudFormation stack without parameter overrides
     - name: Deploy CloudFormation stack without parameter overrides
       if: ${{ inputs.parameterOverrides == '' }}
       uses: aws-actions/aws-cloudformation-github-deploy@v2.4.0
