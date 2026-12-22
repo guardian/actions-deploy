@@ -22,6 +22,10 @@ inputs:
     description: "The deployment mode for the CloudFormation stack."
     required: false
     default: "create-and-execute"
+  parameterOverrides:
+    description: "Optional parameter overrides for the CloudFormation stack, in key=value format, one per line."
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -99,7 +103,8 @@ runs:
         template: ${{ inputs.templateFile }}
         capabilities: CAPABILITY_NAMED_IAM
         mode: ${{ inputs.mode }}
-        parameter-overrides: RiffRaffDeploymentId=github-${{ github.run_id }}-${{ github.run_attempt }}
+        parameter-overrides: {{ inputs.parameterOverrides }}
+        # parameter-overrides: RiffRaffDeploymentId=github-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Get CloudFormation stack status
       id: stack-status
