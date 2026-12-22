@@ -18,6 +18,10 @@ inputs:
     description: "Whether to add or update a pull request comment after deployment."
     required: false
     default: "true"
+  mode:
+    description: "The deployment mode for the CloudFormation stack."
+    required: false
+    default: "create-and-execute"
 
 runs:
   using: "composite"
@@ -94,6 +98,7 @@ runs:
         name: ${{ steps.lookup-stack.outputs.stack-name }}
         template: ${{ inputs.templateFile }}
         capabilities: CAPABILITY_NAMED_IAM
+        mode: ${{ inputs.mode }}
         parameter-overrides: RiffRaffDeploymentId=github-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Get CloudFormation stack status

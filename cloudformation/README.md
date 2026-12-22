@@ -15,7 +15,8 @@ steps:
       templateFile: path/to/template.yaml
       tags: |
         Stage:production
-        app:my-app
+        App:my-app
+        Stack:my-stack
       roleArn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
       awsRegion: eu-west-1
 ```
