@@ -5,4 +5,4 @@ A set of ([composite](https://docs.github.com/en/actions/tutorials/create-action
 Functionality includes:
 - [Deploy a cdk application](cloudformation/README.md)
 - [Deploy a non-cdk application](cloudformation/README.md)
-- [Deploy a lambda function](lambda/README.md) (TODO)
+- [Deploy a lambda function](lambda/README.md)

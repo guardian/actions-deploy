@@ -1,0 +1,60 @@
+name: "Guardian Lambda: Deploy"
+description: "Deploy a Lambda function: upload its zip to S3, deploy its CloudFormation stack, then update the function code."
+inputs:
+  tags:
+    description: "Required key-value tags used to find the stack and function, one per line in key:value format. Must include Stack, Stage and App."
+    required: true
+  bucket:
+    description: "The name of the S3 bucket to upload the zip to."
+    required: true
+  fileName:
+    description: "The name of the zip in S3. The object key is <Stack>/<Stage>/<App>/<fileName>."
+    required: true
+  zipFile:
+    description: "The path to the Lambda zip file."
+    required: true
+  templateFile:
+    description: "The path to the CloudFormation template file."
+    required: true
+  roleArn:
+    description: "The ARN of the role to assume to deploy the stack and function."
+    required: true
+  awsRegion:
+    description: "The AWS region of the bucket, stack and function. Defaults to 'eu-west-1'."
+    required: false
+    default: "eu-west-1"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ inputs.roleArn }}
+        aws-region: ${{ inputs.awsRegion }}
+
+    - name: Upload Lambda zip to S3
+      shell: bash
+      env:
+        TAGS: ${{ inputs.tags }}
+        BUCKET: ${{ inputs.bucket }}
+        FILE_NAME: ${{ inputs.fileName }}
+        ZIP_FILE: ${{ inputs.zipFile }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh" --upload
+
+    - name: Deploy CloudFormation stack
+      uses: guardian/actions-deploy/cloudformation@996067757ad5546a779fed2dc73e8b825fb6f70c6672232f138c1572a78f2863 # create-deploy-action
+      with:
+        templateFile: ${{ inputs.templateFile }}
+        tags: ${{ inputs.tags }}
+        roleArn: ${{ inputs.roleArn }}
+        awsRegion: ${{ inputs.awsRegion }}
+        enableCommenting: "true"
+
+    - name: Update Lambda function code
+      shell: bash
+      env:
+        TAGS: ${{ inputs.tags }}
+        BUCKET: ${{ inputs.bucket }}
+        FILE_NAME: ${{ inputs.fileName }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh" --update
