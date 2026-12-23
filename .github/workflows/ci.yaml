@@ -19,3 +19,7 @@ jobs:
           cache-dependency-path: 'package-lock.json'
       - name: Install dependencies
         run: npm ci
+      - name: Test
+        run: npm test -- --runInBand
+      - name: Build
+        run: npm run build
