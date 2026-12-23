@@ -1,0 +1,17 @@
+{
+  "name": "actions-deploy",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "changeset": "changeset",
+    "release": "npx changeset"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.2.0"
+  },
+  "dependencies": {
+    "@actions/core": "3.0.1",
+    "@actions/github": "9.1.1"
+  }
+}

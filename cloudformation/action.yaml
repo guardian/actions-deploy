@@ -1,0 +1,53 @@
+name: 'Guardian CloudFormation: Deploy'
+description: 'Deploy a CloudFormation stack using AWS CloudFormation.'
+
+inputs:
+  # Required inputs
+  templateFile:
+    description: 'The path to the CloudFormation template file.'
+    required: true
+  tags:
+    description: 'Required key-value tags used to find the stack, one per line in key:value format.'
+    required: true
+  roleArn:
+    description: 'The ARN of the role to assume to deploy the stack.'
+    required: true
+    # Optional inputs with default preselected values
+  awsRegion:
+    description: 'The AWS region to deploy the stack in. Defaults to ''eu-west-1''.'
+    required: false
+    default: 'eu-west-1'
+  enableCommenting:
+    description: 'Whether to add or update a pull request comment after deployment.'
+    required: false
+    default: 'true'
+  mode:
+    description: 'Operation mode: ''create-and-execute'' (default), ''create-only'', ''execute-only'', or ''delete''. 
+    WARNING: ''delete'' permanently deletes the stack named by ''name'' and its resources. 
+    It does nothing if the stack does not exist, and fails if termination protection is enabled. 
+    Requires cloudformation:DeleteStack'
+    required: false
+    default: 'create-and-execute'
+  parameterOverrides:
+    description: 'The parameters to override in the stack inputs. 
+    You can pass a comma-delimited list or a file URL. 
+    Comma-delimited list has each entry formatted as <ParameterName>=<ParameterValue> or <ParameterName>="<ParameterValue>,<ParameterValue>". 
+    A JSON file can be a local file with a "file://" prefix or remote URL. The file should look like: [ { "ParameterKey": "KeyPairName", "ParameterValue": "MyKey" }]'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Welcome message
+      shell: bash
+      run: |
+        echo 'This is a friendly message from the Guardian CloudFormation Deploy action!'
+        echo 'Running the action with the following inputs:'
+        echo "Template File: ${{ inputs.templateFile }}"
+        echo "Tags: ${{ inputs.tags }}"
+        echo "Role ARN: ${{ inputs.roleArn }}"
+        echo "AWS Region: ${{ inputs.awsRegion }}"
+        echo "Enable Commenting: ${{ inputs.enableCommenting }}"
+        echo "Mode: ${{ inputs.mode }}"
+        echo "Parameter Overrides: ${{ inputs.parameterOverrides }}"
