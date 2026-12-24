@@ -39,15 +39,96 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    - name: Welcome message
+    - name: Validate inputs
+      uses: actions/github-script@v9
+      env:
+        TEMPLATE_FILE: ${{ inputs.templateFile }}
+        TAGS: ${{ inputs.tags }}
+        ROLE_ARN: ${{ inputs.roleArn }}
+        AWS_REGION: ${{ inputs.awsRegion }}
+      with:
+        script: |
+          const path = require('node:path');
+          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'validate-inputs.ts');
+          return await require(codePath).main();
+
+    - name: Configure AWS credentials
+      id: configure-aws-credentials
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ inputs.roleArn }}
+        aws-region: ${{ inputs.awsRegion }}
+
+    - name: Lookup CloudFormation stack for tags
+      id: lookup-stack
+      uses: actions/github-script@v9
+      env:
+        TAGS: ${{ inputs.tags }}
+      with:
+        script: |
+          const path = require('node:path');
+          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'lookup-stack.ts');
+          return await require(codePath).main({ core });
+
+    # Deploy CloudFormation stack with parameter overrides
+    - name: Deploy CloudFormation stack
+      id: deploy-cloudformation
+      if: ${{ inputs.parameterOverrides != '' }}
+      uses: aws-actions/aws-cloudformation-github-deploy@v2.4.0
+      with:
+        name: ${{ steps.lookup-stack.outputs.stack-name }}
+        template: ${{ inputs.templateFile }}
+        capabilities: CAPABILITY_NAMED_IAM
+        mode: ${{ inputs.mode }}
+        parameter-overrides: ${{ inputs.parameterOverrides }}
+
+    # Deploy CloudFormation stack without parameter overrides
+    - name: Deploy CloudFormation stack without parameter overrides
+      if: ${{ inputs.parameterOverrides == '' }}
+      uses: aws-actions/aws-cloudformation-github-deploy@v2.4.0
+      with:
+        name: ${{ steps.lookup-stack.outputs.stack-name }}
+        template: ${{ inputs.templateFile }}
+        capabilities: CAPABILITY_NAMED_IAM
+        mode: ${{ inputs.mode }}
+
+    - name: Get CloudFormation stack status
+      id: stack-status
+      if: ${{ inputs.enableCommenting == 'true' }}
+      continue-on-error: true
+      uses: actions/github-script@v9
+      env:
+        STACK_NAME: ${{ steps.lookup-stack.outputs.stack-name }}
+        AWS_REGION: ${{ inputs.awsRegion }}
+      with:
+        script: |
+          const path = require('node:path');
+          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'get-stack-status.ts');
+          return await require(codePath).main({ core });
+
+    - name: Clear AWS credentials
+      if: always()
       shell: bash
       run: |
-        echo 'This is a friendly message from the Guardian CloudFormation Deploy action!'
-        echo 'Running the action with the following inputs:'
-        echo "Template File: ${{ inputs.templateFile }}"
-        echo "Tags: ${{ inputs.tags }}"
-        echo "Role ARN: ${{ inputs.roleArn }}"
-        echo "AWS Region: ${{ inputs.awsRegion }}"
-        echo "Enable Commenting: ${{ inputs.enableCommenting }}"
-        echo "Mode: ${{ inputs.mode }}"
-        echo "Parameter Overrides: ${{ inputs.parameterOverrides }}"
+        echo "AWS_ACCESS_KEY_ID=" >> "$GITHUB_ENV"
+        echo "AWS_SECRET_ACCESS_KEY=" >> "$GITHUB_ENV"
+        echo "AWS_SESSION_TOKEN=" >> "$GITHUB_ENV"
+        echo "AWS_DEFAULT_REGION=" >> "$GITHUB_ENV"
+        echo "AWS_REGION=" >> "$GITHUB_ENV"
+
+    - name: Comment on PR
+      if: ${{ inputs.enableCommenting == 'true' }}
+      uses: actions/github-script@v9
+      continue-on-error: true
+      env:
+        STACK_NAME: ${{ steps.lookup-stack.outputs.stack-name }}
+        AWS_REGION: ${{ inputs.awsRegion }}
+        ROLE_ARN: ${{ inputs.roleArn }}
+        COMMIT_SHA: ${{ github.sha }}
+        STACK_STATUS: ${{ steps.stack-status.outputs.status }}
+      with:
+        retries: 2
+        script: |
+          const path = require('node:path');
+          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'pr-comments.ts');
+          return await require(codePath).main({ core, context, github });
