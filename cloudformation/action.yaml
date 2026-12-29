@@ -22,10 +22,7 @@ inputs:
     required: false
     default: 'true'
   mode:
-    description: 'Operation mode: ''create-and-execute'' (default), ''create-only'', ''execute-only'', or ''delete''. 
-    WARNING: ''delete'' permanently deletes the stack named by ''name'' and its resources. 
-    It does nothing if the stack does not exist, and fails if termination protection is enabled. 
-    Requires cloudformation:DeleteStack'
+    description: 'Operation mode: ''create-and-execute'' (default), ''create-only'', or ''execute-only''. 
     required: false
     default: 'create-and-execute'
   parameterOverrides:
