@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directories:
+      - "cloudformation"
+    schedule:
+      interval: "quarterly"
+    commit-message:
+      prefix: "chore(deps): "
+
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'quarterly'
+    commit-message:
+      prefix: "chore(deps): "
