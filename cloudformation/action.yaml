@@ -79,13 +79,14 @@ runs:
     - name: Deploy CloudFormation stack
       id: deploy-cloudformation
       if: ${{ inputs.parameterOverrides != '' }}
-      uses: aws-actions/aws-cloudformation-github-deploy@v2.4.0
+      uses: aws-actions/aws-cloudformation-github-deploy@v2.5.0
       with:
         name: ${{ steps.lookup-stack.outputs.stack-name }}
         template: ${{ inputs.templateFile }}
         capabilities: CAPABILITY_NAMED_IAM
         mode: ${{ inputs.mode }}
         parameter-overrides: ${{ inputs.parameterOverrides }}
+        role-arn: ${{ inputs.roleArn }}
 
     # Deploy CloudFormation stack without parameter overrides
     - name: Deploy CloudFormation stack without parameter overrides
