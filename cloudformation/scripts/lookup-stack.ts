@@ -1,23 +1,8 @@
-import { execFileSync } from 'node:child_process'
+import { CloudFormationClient, paginateDescribeStacks, type Stack, type Tag } from '@aws-sdk/client-cloudformation'
 import type * as core from '@actions/core'
 
 type Payload = {
     core: typeof core
-}
-
-export type Tag = {
-    Key: string
-    Value: string
-}
-
-export type Stack = {
-    StackName: string
-    Tags: Tag[]
-}
-
-export type StackDetails = {
-    stackName: string
-    Tags: Tag[]
 }
 
 function requiredEnv(name: string): string {
@@ -41,43 +26,10 @@ function parseTags(input: string): Tag[] {
     })
 }
 
-function parseStacks(output: string): Stack[] {
-    const response: unknown = JSON.parse(output)
-    if (typeof response !== 'object' || response === null || !('Stacks' in response) || !Array.isArray(response.Stacks)) {
-        throw new Error('AWS CloudFormation describe-stacks returned an invalid response')
-    }
-
-    return response.Stacks.map((stack: unknown) => {
-        if (typeof stack !== 'object' || stack === null || !('StackName' in stack) || typeof stack.StackName !== 'string') {
-            throw new Error('AWS CloudFormation describe-stacks returned a stack without a name')
-        }
-        const rawTags = 'Tags' in stack ? stack.Tags : undefined
-        if (rawTags !== undefined && !Array.isArray(rawTags)) {
-            throw new Error(`AWS CloudFormation returned invalid tags for stack "${stack.StackName}"`)
-        }
-
-        const Tags = (rawTags ?? []).map((tag: unknown) => {
-            if (
-                typeof tag !== 'object' ||
-                tag === null ||
-                !('Key' in tag) ||
-                typeof tag.Key !== 'string' ||
-                !('Value' in tag) ||
-                typeof tag.Value !== 'string'
-            ) {
-                throw new Error(`AWS CloudFormation returned an invalid tag for stack "${stack.StackName}"`)
-            }
-            return { Key: tag.Key, Value: tag.Value }
-        })
-
-        return { StackName: stack.StackName, Tags }
-    })
-}
-
-export function findMatchingStack(stacks: Stack[], requiredTags: Tag[]): StackDetails {
+export function findMatchingStack(stacks: Stack[], requiredTags: Tag[]) {
     const matches = stacks.filter((stack) =>
         requiredTags.every((requiredTag) =>
-            stack.Tags.some((tag) => tag.Key === requiredTag.Key && tag.Value === requiredTag.Value),
+            stack.Tags?.some((tag) => tag.Key === requiredTag.Key && tag.Value === requiredTag.Value),
         ),
     )
 
@@ -95,10 +47,10 @@ export function findMatchingStack(stacks: Stack[], requiredTags: Tag[]): StackDe
 
 export async function main({ core }: Payload): Promise<void> {
     const requiredTags = parseTags(requiredEnv('TAGS'))
-    const output = execFileSync('aws', ['cloudformation', 'describe-stacks', '--output', 'json'], {
-        encoding: 'utf8',
-    })
-    const stacks = parseStacks(output)
+    const stacks: Stack[] = []
+    for await (const page of paginateDescribeStacks({ client: new CloudFormationClient() }, {})) {
+        stacks.push(...(page.Stacks ?? []))
+    }
     const stackDetails = findMatchingStack(stacks, requiredTags)
     core.info(JSON.stringify(stackDetails, null, 2))
     core.setOutput('stack-name', stackDetails.stackName)

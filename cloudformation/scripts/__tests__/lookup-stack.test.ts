@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { findMatchingStack, type Stack, type Tag } from '../lookup-stack.ts'
+import type { Stack, Tag } from '@aws-sdk/client-cloudformation'
+import { findMatchingStack } from '../lookup-stack.ts'
+
+const required = { CreationTime: new Date(0), StackStatus: 'CREATE_COMPLETE' } as const
 
 const stacks: Stack[] = [
     {
+        ...required,
         StackName: 'test-stack',
         Tags: [
             { Key: 'App', Value: 'my-app' },
@@ -12,6 +16,7 @@ const stacks: Stack[] = [
         ],
     },
     {
+        ...required,
         StackName: 'other',
         Tags: [{ Key: 'Environment', Value: 'staging' }],
     },
@@ -46,7 +51,7 @@ describe('findMatchingStack', () => {
     it('rejects multiple matching stacks', () => {
         const multipleMatches: Stack[] = [
             ...stacks,
-            { StackName: 'another-test-stack', Tags: [{ Key: 'App', Value: 'my-app' }] },
+            { ...required, StackName: 'another-test-stack', Tags: [{ Key: 'App', Value: 'my-app' }] },
         ]
 
         assert.throws(() => findMatchingStack(multipleMatches, [{ Key: 'App', Value: 'my-app' }]), {

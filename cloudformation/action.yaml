@@ -52,6 +52,11 @@ runs:
           const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'validate-inputs.ts');
           return await require(codePath).main();
 
+    - name: Install action dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}/..
+      run: npm ci
+
     - name: Configure AWS credentials
       id: configure-aws-credentials
       uses: aws-actions/configure-aws-credentials@v6
