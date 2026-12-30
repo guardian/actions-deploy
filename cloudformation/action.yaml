@@ -52,7 +52,6 @@ runs:
           const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'validate-inputs.ts');
           return await require(codePath).main();
 
-    # Runs before AWS credentials are configured, so npm never has access to them
     - name: Install action dependencies
       shell: bash
       working-directory: ${{ github.action_path }}/..
