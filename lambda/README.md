@@ -34,3 +34,14 @@ steps:
 Tags use the same one-per-line `key:value` format as the cloudformation action and must include `Stack`, `Stage` and `App`, which are used to build the S3 key. All supplied tags are used to find both the stack and the function. The zip is uploaded with the tag `allow-deletion-by-lifecycle-rule=true` so the bucket's lifecycle rules can expire old artifacts. `enableCommenting` is passed through to the cloudformation action.
 
 The deployment role needs the permissions listed for the cloudformation action, plus `s3:PutObject` and `s3:PutObjectTagging` on the bucket, `tag:GetResources`, and `lambda:UpdateFunctionCode` and `lambda:GetFunctionConfiguration` on the function.
+
+## Development
+
+The action runs `dist/deploy.cjs`, a bundle of the TypeScript CLI in `src/` and its dependencies. After changing `src/`, run the tests and rebuild the bundle, then commit both:
+
+```sh
+npm test
+npm run bundle
+```
+
+CI fails if `dist/` doesn't match the source.

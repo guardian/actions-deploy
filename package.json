@@ -5,15 +5,22 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
+    "test": "node --test \"lambda/**/*.test.ts\"",
+    "bundle": "esbuild lambda/src/cli.ts --bundle --platform=node --target=node20 --format=cjs --minify --outfile=lambda/dist/deploy.cjs",
     "release": "npx changeset"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
     "@types/node": "26.6.12",
+    "aws-sdk-client-mock": "4.1.0",
+    "esbuild": "0.28.2",
     "typescript": "7.0.2"
   },
   "dependencies": {
     "@actions/core": "3.0.1",
-    "@actions/github": "9.1.1"
+    "@actions/github": "9.1.1",
+    "@aws-sdk/client-lambda": "3.1199.0",
+    "@aws-sdk/client-resource-groups-tagging-api": "3.1199.0",
+    "@aws-sdk/client-s3": "3.1199.0"
   }
 }

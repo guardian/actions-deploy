@@ -40,7 +40,9 @@ runs:
         BUCKET: ${{ inputs.bucket }}
         FILE_NAME: ${{ inputs.fileName }}
         ZIP_FILE: ${{ inputs.zipFile }}
-      run: bash "$GITHUB_ACTION_PATH/deploy.sh" --upload
+      run: >-
+        node "$GITHUB_ACTION_PATH/dist/deploy.cjs" --upload
+        --tags="$TAGS" --bucket="$BUCKET" --file-name="$FILE_NAME" --zip-file="$ZIP_FILE"
 
     - name: Deploy CloudFormation stack
       uses: guardian/actions-deploy/cloudformation@996067757ad5546a779fed2dc73e8b825fb6f70c6672232f138c1572a78f2863 # create-deploy-action
@@ -57,4 +59,6 @@ runs:
         TAGS: ${{ inputs.tags }}
         BUCKET: ${{ inputs.bucket }}
         FILE_NAME: ${{ inputs.fileName }}
-      run: bash "$GITHUB_ACTION_PATH/deploy.sh" --update
+      run: >-
+        node "$GITHUB_ACTION_PATH/dist/deploy.cjs" --update
+        --tags="$TAGS" --bucket="$BUCKET" --file-name="$FILE_NAME"

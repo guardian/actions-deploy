@@ -19,5 +19,14 @@ jobs:
           cache-dependency-path: 'package-lock.json'
       - name: Install dependencies
         run: npm ci
+      - name: Test
+        run: npm test
       - name: Build
         run: npm run build
+      - name: Check lambda bundle is up to date
+        run: |
+          npm run bundle
+          if [[ -n "$(git status --porcelain lambda/dist)" ]]; then
+            echo "::error::lambda/dist is out of date. Run 'npm run bundle' and commit the result."
+            exit 1
+          fi
