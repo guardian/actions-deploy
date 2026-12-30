@@ -54,4 +54,8 @@ export async function main({ core }: Payload): Promise<void> {
     const stackDetails = findMatchingStack(stacks, requiredTags)
     core.info(JSON.stringify(stackDetails, null, 2))
     core.setOutput('stack-name', stackDetails.stackName)
+    const commentTags = ['Stack', 'Stage', 'App'].map(
+        (key) => stackDetails.Tags?.find((tag) => tag.Key === key)?.Value ?? null,
+    )
+    core.setOutput('comment-tags', JSON.stringify(commentTags))
 }

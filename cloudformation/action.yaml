@@ -18,7 +18,9 @@ inputs:
     required: false
     default: 'eu-west-1'
   enableCommenting:
-    description: 'Whether to add or update a pull request comment after deployment.'
+    description: 'Whether to add or update a pull request comment after deployment. The matched stack must 
+    have non-empty Stack, Stage and App tags; their combination and region must uniquely identify the deployment 
+    across accounts, or comments may overwrite one another. If any tag is missing, commenting is skipped.'
     required: false
     default: 'true'
   mode:
@@ -97,6 +99,7 @@ runs:
         template: ${{ inputs.templateFile }}
         capabilities: CAPABILITY_NAMED_IAM
         mode: ${{ inputs.mode }}
+        role-arn: ${{ inputs.roleArn }}
 
     - name: Comment on PR
       if: ${{ inputs.enableCommenting == 'true' }}
@@ -105,7 +108,7 @@ runs:
       env:
         STACK_NAME: ${{ steps.lookup-stack.outputs.stack-name }}
         AWS_REGION: ${{ inputs.awsRegion }}
-        ROLE_ARN: ${{ inputs.roleArn }}
+        COMMENT_TAGS: ${{ steps.lookup-stack.outputs.comment-tags }}
         COMMIT_SHA: ${{ github.sha }}
       with:
         retries: 2

@@ -24,8 +24,12 @@ function shellQuote(value: string): string {
 export async function main({ core, context, github }: Payload): Promise<void> {
     const stackName = requiredEnv('STACK_NAME')
     const region = requiredEnv('AWS_REGION')
-    const roleArn = requiredEnv('ROLE_ARN')
     const commitSha = requiredEnv('COMMIT_SHA')
+    const tags: unknown = JSON.parse(requiredEnv('COMMENT_TAGS'))
+    if (!Array.isArray(tags) || tags.length !== 3 || tags.some((tag) => typeof tag !== 'string' || !tag.trim())) {
+        core.warning('Skipping the PR comment: the matched stack must have non-empty Stack, Stage and App tags.')
+        return
+    }
 
     let prNumber = context.payload.pull_request?.number
     if (!prNumber) {
@@ -48,13 +52,8 @@ export async function main({ core, context, github }: Payload): Promise<void> {
         return
     }
 
-    const accountId = roleArn.split(':')[4]
-    if (!accountId) {
-        throw new Error('roleArn must contain an AWS account ID to identify the deployment')
-    }
-    const identity = createHash('sha256').update(`${region}/${accountId}/${stackName}`).digest('hex')
+    const identity = createHash('sha256').update(JSON.stringify([region, ...tags])).digest('hex')
     const marker = `<!-- guardian/actions-deploy cloudformation ${identity} -->`
-    const legacyMarker = `<!-- guardian/actions-deploy cloudformation ${region}/${accountId}/${stackName} -->`
     const repoUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`
     const commitLink = `${repoUrl}/commit/${encodeURIComponent(commitSha)}`
     const runLink = `${repoUrl}/actions/runs/${context.runId}`
@@ -108,7 +107,7 @@ export async function main({ core, context, github }: Payload): Promise<void> {
     })
     const previousComment = comments.find(
         (comment) => comment.user?.login === 'github-actions[bot]' &&
-            (comment.body?.includes(marker) || comment.body?.includes(legacyMarker)),
+            comment.body?.includes(marker),
     )
 
     if (previousComment) {
