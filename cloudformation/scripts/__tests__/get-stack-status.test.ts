@@ -1,16 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import assert from 'node:assert/strict'
+import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { afterEach, beforeEach, describe, it, mock } from 'node:test'
+import { main } from '../get-stack-status.ts'
 
-jest.mock('node:child_process', () => ({ execFileSync: jest.fn() }))
+// Narrowed type: `execFileSync` overloads would otherwise require mocks to return a Buffer
+const mockExec = mock.method(
+    childProcess as unknown as { execFileSync: (...args: unknown[]) => string },
+    'execFileSync',
+    () => '',
+)
+// Makes the script's named `execFileSync` import see the mock
+syncBuiltinESMExports()
 
-const { execFileSync }: typeof import('node:child_process') = require('node:child_process')
-const { main }: typeof import('../get-stack-status.ts') = require('../get-stack-status.ts')
-const mockExec = jest.mocked(execFileSync)
-const core = { setOutput: jest.fn() }
+const core = { setOutput: mock.fn() }
 const originalEnv = process.env
 
 beforeEach(() => {
     process.env = { ...originalEnv, STACK_NAME: 'test-stack', AWS_REGION: 'eu-west-1' }
-    jest.clearAllMocks()
+    mockExec.mock.resetCalls()
+    core.setOutput.mock.resetCalls()
 })
 
 afterEach(() => {
@@ -18,48 +27,51 @@ afterEach(() => {
 })
 
 describe('get-stack-status', () => {
-    it.each([
-        ['2026-01-01T12:00:00Z'],
-        [null],
-    ])('sets the status output with last update %s', (lastUpdated) => {
-        const status = { Status: 'UPDATE_COMPLETE', LastUpdated: lastUpdated }
-        mockExec.mockReturnValue(JSON.stringify(status))
+    for (const lastUpdated of ['2026-01-01T12:00:00Z', null]) {
+        it(`sets the status output with last update ${lastUpdated}`, () => {
+            const status = { Status: 'UPDATE_COMPLETE', LastUpdated: lastUpdated }
+            mockExec.mock.mockImplementation(() => JSON.stringify(status))
 
-        main({ core })
+            main({ core })
 
-        expect(mockExec).toHaveBeenCalledWith('aws', [
-            'cloudformation', 'describe-stacks',
-            '--stack-name', 'test-stack',
-            '--region', 'eu-west-1',
-            '--query', 'Stacks[0].{Status:StackStatus,LastUpdated:LastUpdatedTime}',
-            '--output', 'json',
-        ], { encoding: 'utf8' })
-        expect(core.setOutput).toHaveBeenCalledWith('status', JSON.stringify(status))
-    })
+            assert.deepEqual(mockExec.mock.calls[0].arguments, ['aws', [
+                'cloudformation', 'describe-stacks',
+                '--stack-name', 'test-stack',
+                '--region', 'eu-west-1',
+                '--query', 'Stacks[0].{Status:StackStatus,LastUpdated:LastUpdatedTime}',
+                '--output', 'json',
+            ], { encoding: 'utf8' }])
+            assert.deepEqual(core.setOutput.mock.calls[0].arguments, ['status', JSON.stringify(status)])
+        })
+    }
 
-    it.each([
+    for (const output of [
         'null',
         '{"Status":null,"LastUpdated":null}',
         '{"Status":"UPDATE_COMPLETE","LastUpdated":42}',
         'invalid json',
-    ])('rejects invalid AWS output: %s', (output) => {
-        mockExec.mockReturnValue(output)
+    ]) {
+        it(`rejects invalid AWS output: ${output}`, () => {
+            mockExec.mock.mockImplementation(() => output)
 
-        expect(() => main({ core })).toThrow()
-        expect(core.setOutput).not.toHaveBeenCalled()
-    })
+            assert.throws(() => main({ core }))
+            assert.equal(core.setOutput.mock.callCount(), 0)
+        })
+    }
 
     it('propagates AWS CLI errors without setting an output', () => {
-        mockExec.mockImplementation(() => { throw new Error('AWS CLI failed') })
+        mockExec.mock.mockImplementation(() => { throw new Error('AWS CLI failed') })
 
-        expect(() => main({ core })).toThrow('AWS CLI failed')
-        expect(core.setOutput).not.toHaveBeenCalled()
+        assert.throws(() => main({ core }), { message: 'AWS CLI failed' })
+        assert.equal(core.setOutput.mock.callCount(), 0)
     })
 
     it('rejects missing stack details before calling AWS', () => {
         delete process.env.STACK_NAME
 
-        expect(() => main({ core })).toThrow('STACK_NAME and AWS_REGION are required to get the stack status')
-        expect(mockExec).not.toHaveBeenCalled()
+        assert.throws(() => main({ core }), {
+            message: 'STACK_NAME and AWS_REGION are required to get the stack status',
+        })
+        assert.equal(mockExec.mock.callCount(), 0)
     })
 })
