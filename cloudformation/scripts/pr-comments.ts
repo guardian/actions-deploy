@@ -1,5 +1,6 @@
 import type * as core from '@actions/core'
 import type * as github from '@actions/github'
+import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation'
 import { createHash } from 'node:crypto'
 
 type Payload = {
@@ -57,16 +58,22 @@ export async function main({ core, context, github }: Payload): Promise<void> {
     const repoUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`
     const commitLink = `${repoUrl}/commit/${encodeURIComponent(commitSha)}`
     const runLink = `${repoUrl}/actions/runs/${context.runId}`
-    const statusJson = process.env.STACK_STATUS
     let statusLines: string[]
-    if (statusJson) {
-        const stackStatus: { Status: string; LastUpdated: string | null } = JSON.parse(statusJson)
+    try {
+        const client = new CloudFormationClient({ region })
+        const { Stacks } = await client.send(new DescribeStacksCommand({ StackName: stackName }))
+        const stack = Stacks?.[0]
+        if (!stack?.StackStatus) {
+            throw new Error(`CloudFormation returned no status for stack "${stackName}".`)
+        }
+        const lastUpdated = stack.LastUpdatedTime?.toISOString()
         statusLines = [
-            `- **Status:** \`${stackStatus.Status}\``,
-            `- **Last updated:** ${stackStatus.LastUpdated ? `\`${stackStatus.LastUpdated}\`` : 'Not available (stack has not been updated)'}`,
+            `- **Status:** \`${stack.StackStatus}\``,
+            `- **Last updated:** ${lastUpdated ? `\`${lastUpdated}\`` : 'Not available (stack has not been updated)'}`,
         ]
-    } else {
-        core.warning('CloudFormation stack status could not be retrieved for the PR comment.')
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        core.warning(`CloudFormation stack status could not be retrieved for the PR comment: ${message}`)
         statusLines = ['- **Status:** Unavailable; check AWS for the current status.']
     }
     const body = [

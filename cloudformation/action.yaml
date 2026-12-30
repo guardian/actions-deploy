@@ -98,19 +98,21 @@ runs:
         capabilities: CAPABILITY_NAMED_IAM
         mode: ${{ inputs.mode }}
 
-    - name: Get CloudFormation stack status
-      id: stack-status
+    - name: Comment on PR
       if: ${{ inputs.enableCommenting == 'true' }}
-      continue-on-error: true
       uses: actions/github-script@v9
+      continue-on-error: true
       env:
         STACK_NAME: ${{ steps.lookup-stack.outputs.stack-name }}
         AWS_REGION: ${{ inputs.awsRegion }}
+        ROLE_ARN: ${{ inputs.roleArn }}
+        COMMIT_SHA: ${{ github.sha }}
       with:
+        retries: 2
         script: |
           const path = require('node:path');
-          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'get-stack-status.ts');
-          return await require(codePath).main({ core });
+          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'pr-comments.ts');
+          return await require(codePath).main({ core, context, github });
 
     - name: Clear AWS credentials
       if: always()
@@ -121,20 +123,3 @@ runs:
         echo "AWS_SESSION_TOKEN=" >> "$GITHUB_ENV"
         echo "AWS_DEFAULT_REGION=" >> "$GITHUB_ENV"
         echo "AWS_REGION=" >> "$GITHUB_ENV"
-
-    - name: Comment on PR
-      if: ${{ inputs.enableCommenting == 'true' }}
-      uses: actions/github-script@v9
-      continue-on-error: true
-      env:
-        STACK_NAME: ${{ steps.lookup-stack.outputs.stack-name }}
-        AWS_REGION: ${{ inputs.awsRegion }}
-        ROLE_ARN: ${{ inputs.roleArn }}
-        COMMIT_SHA: ${{ github.sha }}
-        STACK_STATUS: ${{ steps.stack-status.outputs.status }}
-      with:
-        retries: 2
-        script: |
-          const path = require('node:path');
-          const codePath = path.join(process.env.GITHUB_ACTION_PATH, 'scripts', 'pr-comments.ts');
-          return await require(codePath).main({ core, context, github });
